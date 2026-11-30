@@ -3331,6 +3331,36 @@ async def kb_visual_coverage(
         ) from exc
 
 
+class KnowledgeSearchRequest(BaseModel):
+    query: str = Field(..., min_length=1)
+    top_k: int | None = Field(None, ge=1, le=50)
+    rewrite: bool | None = False
+
+
+@router.post("/knowledge-bases/{kb_name}/search")
+async def search_knowledge_base(kb_name: str, body: KnowledgeSearchRequest):
+    """Retrieve chunks from one KB with source/page citations (no LLM answer)."""
+    from deeptutor.services.rag.service import RAGService
+
+    try:
+        resource = resolve_kb(kb_name)
+    except (HTTPException, AccessError):
+        raise
+    except ValueError:
+        raise HTTPException(status_code=404, detail=f"Knowledge base '{kb_name}' not found")
+    kwargs: dict[str, Any] = {}
+    if body.top_k:
+        kwargs["top_k"] = body.top_k
+    try:
+        return await RAGService().search(
+            query=body.query, kb_name=resource.name, rewrite=body.rewrite, **kwargs
+        )
+    except (HTTPException, AccessError):
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.get("/knowledge-bases/{kb_name}/source-page")
 async def kb_source_page(
     kb_name: str,
